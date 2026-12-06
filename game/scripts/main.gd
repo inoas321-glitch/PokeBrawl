@@ -100,6 +100,11 @@ func _ready() -> void:
 		Engine.max_fps = 60
 	if _args.has("lang"):
 		TranslationServer.set_locale(_args.lang)
+	if OS.has_feature("mobile") and options.language == "" and not _args.has("lang"):
+		# Phones follow the system language by default; this game's locales are
+		# English and Spanish, so on any other system language they would end up
+		# in Spanish by fallback. English it is.
+		TranslationServer.set_locale("en")
 	camera = BattleCamera.new()
 	camera.main = self
 	camera.fov = 62.0
@@ -639,7 +644,7 @@ func _physics_process(delta: float) -> void:
 	if touch:
 		# The pad only takes input while the battle is actually running: menus, pause,
 		# the opening and the result screen keep their usual tap-to-click behaviour.
-		touch.set_active(player != null and not menu.is_open and intro_t <= 0.0)
+		touch.set_active(true)
 	if intro_t > 0.0:
 		intro_t -= delta
 		if intro_t <= 0.0:

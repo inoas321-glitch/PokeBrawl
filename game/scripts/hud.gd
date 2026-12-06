@@ -123,7 +123,7 @@ func prepare_portraits(species_list: Array) -> void:
 		var vp := SubViewport.new()
 		vp.own_world_3d = true
 		vp.transparent_bg = true
-		vp.msaa_3d = Viewport.MSAA_4X
+		vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("mobile") else Viewport.MSAA_4X
 		vp.size = Vector2i(28, 28) * _s
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(vp)

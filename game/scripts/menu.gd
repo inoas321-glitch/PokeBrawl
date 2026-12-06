@@ -915,12 +915,17 @@ func show_vs(mine: String, theirs: String) -> void:
 
 ## A live render of a Pokémon (animated, turning a little) for a slot of the screen.
 func render(slot: String, sp: String, px: Vector2i, turn := 0.45) -> Texture2D:
+	if OS.has_feature("mobile"):
+		# Half-size portrait renders and no MSAA in sub-viewports: a full-size
+		# always-rendering MSAA target is the costliest thing on a phone GPU
+		# (and blank on some mobile drivers).
+		px = Vector2i(maxi(px.x / 2, 1), maxi(px.y / 2, 1))
 	var r: Dictionary = _renders.get(slot, {})
 	if r.is_empty():
 		var vp := SubViewport.new()
 		vp.own_world_3d = true
 		vp.transparent_bg = true
-		vp.msaa_3d = Viewport.MSAA_4X
+		vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("mobile") else Viewport.MSAA_4X
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(vp)
 		r = {"vp": vp, "model": null, "species": "", "turn": turn}
@@ -956,7 +961,7 @@ func _generate_portraits() -> void:
 		vp.own_world_3d = true
 		vp.transparent_bg = true
 		vp.size = Vector2i(128, 128)
-		vp.msaa_3d = Viewport.MSAA_4X
+		vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("mobile") else Viewport.MSAA_4X
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(vp)
 		var data := _setup_portrait(vp, sp, 0.5)

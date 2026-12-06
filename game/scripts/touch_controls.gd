@@ -39,7 +39,7 @@ var _sb_normal: StyleBoxFlat
 var _sb_pressed: StyleBoxFlat
 
 const LOOK_SENS := 0.0035
-const SMOOTH := 14.0
+const SMOOTH := 30.0
 
 
 func _ready() -> void:
@@ -72,7 +72,7 @@ func _context() -> String:
 		return "battle"
 	var menu = main.get("menu")
 	if menu and menu.is_open:
-		return "none"
+		return "menu"
 	if main.get("player") == null:
 		return "none"
 	if main.paused:
@@ -171,6 +171,7 @@ func _layout() -> Dictionary:
 			"descend": {"c": Vector2(_sx(0.245, sr), _sy(0.60, sr)), "r": m * 0.042, "label": "V"},
 		},
 		"pause": {"c": Vector2(_sx(0.50, sr), _sy(0.06, sr)), "r": m * 0.042},
+		"back": {"c": Vector2(_sx(0.085, sr), _sy(0.88, sr)), "s": Vector2(m * 0.20, m * 0.095)},
 		"panel": {
 			"a": {"c": Vector2(_sx(0.36, sr), _sy(0.84, sr)), "s": panel_s},
 			"b": {"c": Vector2(_sx(0.64, sr), _sy(0.84, sr)), "s": panel_s},
@@ -182,6 +183,10 @@ func _layout() -> Dictionary:
 
 func _draw() -> void:
 	if not active or _ctx == "none":
+		return
+	if _ctx == "menu":
+		var bl: Dictionary = _layout().back
+		_rect_button(bl.c, bl.s, "BACK", false)
 		return
 	if _ctx == "pause" or _ctx == "result":
 		_panel()
@@ -260,6 +265,14 @@ func _text(txt: String, center: Vector2, px: int, col: Color) -> void:
 func _input(event: InputEvent) -> void:
 	if not active or _ctx == "none":
 		return
+	if _ctx == "menu":
+		# Menus own their taps (their tap zones); only the BACK button is ours, and
+		# everything else falls through untouched.
+		if (event is InputEventScreenTouch and event.pressed) or (allow_mouse and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+			if _back_hit(event.position):
+				_tap_action("menu_back")
+				get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_begin(event.index, event.position)
@@ -313,6 +326,25 @@ func _begin(index: int, pos: Vector2) -> void:
 			return
 	# Anywhere else: drag to rotate the camera, like swiping in other mobile games.
 	_touches[index] = "lookdrag"
+
+
+func _back_hit(pos: Vector2) -> bool:
+	var b: Dictionary = _layout().back
+	return Rect2(b.c - b.s * 0.5, b.s).grow(10.0).has_point(pos)
+
+
+## A synthetic press+release of a menu action, so event-driven handlers (the
+## menus' back, for instance) see it exactly like a real button.
+func _tap_action(action: String) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = true
+	Input.parse_input_event(e)
+	var e2 := InputEventAction.new()
+	e2.action = action
+	e2.pressed = false
+	Input.parse_input_event(e2)
+	queue_redraw()
 
 
 func _panel_press(id: String) -> void:
