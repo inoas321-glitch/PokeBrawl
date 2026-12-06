@@ -38,6 +38,7 @@ jobs:
           set -euo pipefail
           GODOT="$PWD/Godot.app/Contents/MacOS/Godot"
           cd game
+          mkdir -p build/ios
           "$GODOT" --headless --path . --import
           "$GODOT" --headless --path . --export-release "iOS" "build/ios/PokeBrawl.ipa"
       - name: Build the unsigned .app with Xcode

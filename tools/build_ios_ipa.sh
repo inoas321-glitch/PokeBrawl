@@ -23,6 +23,7 @@ fi
 
 echo "==> Import + export Xcode project"
 cd game
+mkdir -p build/ios
 "$GODOT" --headless --path . --import
 "$GODOT" --headless --path . --export-release "iOS" "build/ios/PokeBrawl.ipa"
 cd ..
