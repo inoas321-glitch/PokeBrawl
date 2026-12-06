@@ -1,0 +1,59 @@
+name: Build iOS IPA
+# Chạy thủ công: tab Actions -> "Build iOS IPA" -> Run workflow.
+# Kết quả: artifact PokeBrawl-unsigned-ipa (PokeBrawl-unsigned.ipa).
+# File này CHƯA có chữ ký số. Để cài lên iPhone:
+#  - Nhanh nhất: cắm iPhone vào Windows/Mac, mở SideLoadly (hoặc AltStore),
+#    đăng nhập Apple ID miễn phí, chọn file .ipa -> Start (ký 7 ngày, ký lại sau đó).
+#  - Qua Loadly: cần IPA đã ký (Xcode Archive bằng Apple Developer, hoặc chứng chỉ
+#    Ad-Hoc/Enterprise). Xem IOS-IPA.md.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.7.2 and export templates
+        run: |
+          set -euo pipefail
+          curl -L -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_macos.universal.zip
+          unzip -q godot.zip
+          xattr -dr com.apple.quarantine Godot.app || true
+          curl -L -o templates.tpz https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          python3 - <<'PY'
+          import pathlib, zipfile
+          dest = pathlib.Path.home() / "Library/Application Support/Godot/export_templates/4.7.2.stable"
+          dest.mkdir(parents=True, exist_ok=True)
+          z = zipfile.ZipFile("templates.tpz")
+          for name in z.namelist():
+              if name.startswith("templates/") and not name.endswith("/"):
+                  target = dest / name[len("templates/"):]
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(z.read(name))
+          PY
+      - name: Export the Xcode project from Godot
+        run: |
+          set -euo pipefail
+          GODOT="$PWD/Godot.app/Contents/MacOS/Godot"
+          cd game
+          "$GODOT" --headless --path . --import
+          "$GODOT" --headless --path . --export-release "iOS" "build/ios/PokeBrawl.ipa"
+      - name: Build the unsigned .app with Xcode
+        run: |
+          set -euo pipefail
+          xcodebuild -project game/build/ios/PokeBrawl.xcodeproj \
+            -scheme PokeBrawl -configuration Release -sdk iphoneos \
+            -derivedDataPath game/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP=$(find game/build/DerivedData -name "PokeBrawl.app" -type d | head -n 1)
+          echo "App: $APP"
+          test -n "$APP"
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          cd build && zip -qry PokeBrawl-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PokeBrawl-unsigned-ipa
+          path: build/PokeBrawl-unsigned.ipa
