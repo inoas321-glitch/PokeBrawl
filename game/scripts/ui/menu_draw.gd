@@ -110,6 +110,7 @@ func _header(text: String, col: Color) -> void:
 # ---------------------------------------------------------------- title
 
 func _title() -> void:
+	zone("title", 0, 0.0, 0.0, 1920.0, 1080.0)
 	var k := UiKit.ease(m.enter_t / 0.6)
 	u.slant(lerpf(-1600.0, -300.0, k), 330.0, 1500.0, 190.0, UiKit.RED)
 	u.slant(lerpf(-1800.0, -300.0, k), 532.0, 1260.0, 26.0, UiKit.YELLOW)
@@ -118,7 +119,8 @@ func _title() -> void:
 		u.title(156.0, 574.0, "DEMO", 40.0, UiKit.YELLOW)
 	u.tex(m.render("title", m.choice.p1, Vector2i(760, 820), 0.6), 1080.0, 160.0, 760.0, 820.0)
 	var a := 0.7 + 0.3 * sin(_t * TAU * 0.5)
-	u.text(156.0, 800.0, tr("%s to start") % Controls.glyph("jump"), 34.0, Color(UiKit.YELLOW, a), u.heavy)
+	var prompt := tr("Tap to start") if (Controls.last_device == "touch" or OS.has_feature("mobile")) else tr("%s to start") % Controls.glyph("jump")
+	u.text(156.0, 800.0, prompt, 34.0, Color(UiKit.YELLOW, a), u.heavy)
 	# The demo says so under the name; a numbered version, in the corner.
 	if not Menu.version().begins_with("demo"):
 		u.text(1860.0, 1030.0, "v" + Menu.version(), 22.0, UiKit.SOFT, u.body, 1)
@@ -547,6 +549,10 @@ func _restore_button() -> void:
 	var x := RX + RW - w - hgt * UiKit.SLANT
 	var y := 34.0
 	var o := on("restore", changed)
+	var xi := x - 104.0
+	zone("info", 0, xi, y, 84.0, hgt)
+	u.slant(xi, y, 84.0, hgt, UiKit.PANEL_HI)
+	u.text(xi + 30.0, y + 16.0, "i", 44.0, UiKit.INK, u.heavy)
 	u.slant(x, y, w, hgt, UiKit.DARK.lerp(UiKit.PANEL_HI, o))
 	u.slant(x, y, 12.0, hgt, Color(UiKit.ORANGE, 0.35 + 0.65 * o))
 	zone("restore", 0, x, y, w + hgt * UiKit.SLANT, hgt)
@@ -668,6 +674,7 @@ func _options() -> void:
 			y += 66.0
 			continue
 		var o := on("opt" + it.id, i == opts.cursor)
+		zone("set", i, 70.0, y, 1100.0, 62.0)
 		u.slant(70.0 + 16.0 * o, y, 1100.0, 60.0, UiKit.PANEL.lerp(UiKit.RED, o))
 		u.text_fit(110.0 + 16.0 * o, y + 14.0, it.label, 560.0, 28.0, UiKit.INK, u.bold)
 		var value: String = it.value

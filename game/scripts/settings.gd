@@ -235,6 +235,13 @@ func _change(id: String, step: int) -> void:
 func menu_event(menu: Menu, ev: InputEvent) -> void:
 	if waiting == "":
 		return
+	# On a phone there is no key to press: a tap cancels the rebind instead of
+	# binding the emulated mouse click by accident.
+	if (ev is InputEventScreenTouch and ev.pressed) or (OS.has_feature("mobile") and ev is InputEventMouseButton and ev.pressed):
+		waiting = ""
+		_guard = 0.2
+		menu.get_viewport().set_input_as_handled()
+		return
 	var take: InputEvent = null
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		if ev.physical_keycode == KEY_ESCAPE:

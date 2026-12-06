@@ -411,6 +411,11 @@ func _paste() -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
+	# Phones: tap anywhere on the title screen (it has no buttons of its own).
+	if ev is InputEventScreenTouch and ev.pressed and is_open and screen == "title":
+		_clicked = true
+		get_viewport().set_input_as_handled()
+		return
 	# (The tests drive the menus with actions: the real pointer resting over their window
 	# must not move the cursor.)
 	if is_open and (ev is InputEventMouseMotion or ev is InputEventMouseButton) and confirm.is_empty() and _vs_t < 0.0 			and not (ev is InputEventMouseMotion and main._args.has("test")):
@@ -1084,6 +1089,17 @@ func _mouse(ev: InputEvent) -> void:
 					_clicked = edit_phase == "slots"
 			"opt":
 				_clicked = edit_phase == "list"
+			"set":
+				var items2: Array = main.options.items()
+				if z.i >= 0 and z.i < items2.size():
+					var it2: Dictionary = items2[z.i]
+					if it2.kind == "slider":
+						main.options._change(it2.id, 1 if ev.position.x > z.rect.get_center().x else -1)
+					else:
+						_clicked = true
+			"info":
+				if edit_phase != "pokemon":
+					details = not details
 			_:
 				_clicked = true
 
@@ -1128,6 +1144,9 @@ func _hover(z: Dictionary) -> void:
 		"opt":
 			if edit_phase == "list":
 				edit_cursor = z.i
+		"set":
+			if screen == "options":
+				main.options.cursor = z.i
 		"main", "online":
 			if screen == z.kind:
 				cursor = z.i

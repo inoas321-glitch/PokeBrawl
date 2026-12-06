@@ -94,6 +94,10 @@ func _ready() -> void:
 	options.main = self
 	add_child(options)
 	options.load_saved()
+	if OS.has_feature("mobile") and options.fps_cap == 0:
+		# Phones: a locked 60 FPS is smoother (and cooler) than an uncapped rate
+		# that oscillates as the device throttles. Options can raise it again.
+		Engine.max_fps = 60
 	if _args.has("lang"):
 		TranslationServer.set_locale(_args.lang)
 	camera = BattleCamera.new()
@@ -635,7 +639,7 @@ func _physics_process(delta: float) -> void:
 	if touch:
 		# The pad only takes input while the battle is actually running: menus, pause,
 		# the opening and the result screen keep their usual tap-to-click behaviour.
-		touch.set_active(player != null and not paused and not menu.is_open and _end_t < 0.0 and intro_t <= 0.0)
+		touch.set_active(player != null and not menu.is_open and intro_t <= 0.0)
 	if intro_t > 0.0:
 		intro_t -= delta
 		if intro_t <= 0.0:

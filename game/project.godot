@@ -40,6 +40,13 @@ anti_aliasing/quality/screen_space_aa=1
 textures/canvas_textures/default_texture_filter=0
 textures/decals/filter=2
 textures/vram_compression/import_etc2_astc=true
+; Mobile (phones): same Forward+ look as PC, tuned to run smooth: slightly lower
+; 3D render scale, 2x MSAA instead of 4x and a smaller shadow atlas. The UI
+; canvas is not scaled, so text and HUD stay sharp.
+renderer/rendering_method.mobile="forward_plus"
+scaling_3d/scale.mobile=0.85
+anti_aliasing/quality/msaa_3d.mobile=1
+lights_and_shadows/directional_shadow/size.mobile=2048
 
 [internationalization]
 

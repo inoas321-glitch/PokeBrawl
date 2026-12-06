@@ -89,6 +89,8 @@ static func configure() -> void:
 		var mb := InputEventMouseButton.new()
 		mb.button_index = ac[1]
 		InputMap.action_add_event(ac[0], mb)
+	if OS.has_feature("mobile"):
+		last_device = "touch"
 
 
 static func _button(action: String, b: JoyButton) -> void:

@@ -3,18 +3,21 @@ extends Control
 ## On-screen controls for phones and tablets (Android / iOS).
 ##
 ## The desktop game is keyboard, mouse and gamepad only. This layer adds what a
-## touch screen needs: a movement stick, a camera stick, the four move buttons and
-## jump, dodge, lock-on, descend and pause. It feeds the same InputMap actions the
-## joypad uses, so the battle code does not know or care where the input comes from.
+## touch screen needs, in three contexts:
+##  - battle: a movement stick, a camera stick, the four move buttons and jump,
+##    dodge, lock-on and descend, plus swipe anywhere else to rotate the camera.
+##  - pause: RESUME / QUIT buttons.
+##  - result (after the KO choices appear): REMATCH / MENU buttons.
+## Menus keep the game's own tap zones (they work through the mouse emulation
+## Godot does from touches), so this layer stays out of their way there.
 ##
-## Multi-touch is handled by hand in _input(): every finger keeps its own index, so
-## moving and aiming at the same time works. The layer is IGNORE for the GUI: while
-## it is hidden (menus, pause, result) taps fall through to the menu, which already
-## works with the touch-to-mouse emulation Godot does by default.
+## Multi-touch is handled by hand in _input(): every finger keeps its own index,
+## so moving, aiming and pressing a move at the same time works. Stick output is
+## smoothed (the out vector chases the finger with a short lag), which makes both
+## the movement and the camera turn gradual instead of steppy.
 
-## True while a battle is on screen and the pad is taking input. The camera and the
-## click-to-capture handler read it to ignore the mouse events Godot emulates from
-## the same touches.
+## True while this layer is taking input. The camera and the click-to-capture
+## handler read it to ignore the mouse events Godot emulates from the same touches.
 static var active_any := false
 
 ## Set from main: the battle scene (main.gd).
@@ -23,13 +26,20 @@ var main
 var allow_mouse := false
 
 var active := false
+var _ctx := "battle"
 
 var _font: Font = ThemeDB.fallback_font
-var _touches := {}          # finger index -> control id ("move", "cam" or a button)
-var _stick_vec := {"move": Vector2.ZERO, "cam": Vector2.ZERO}
+var _touches := {}          # finger index -> control id
+var _stick_vec := {"move": Vector2.ZERO, "cam": Vector2.ZERO}   # finger target
+var _stick_out := {"move": Vector2.ZERO, "cam": Vector2.ZERO}   # smoothed output
 var _fed := {}              # action -> true, so releases only touch what we pressed
 var _held := {}             # button id -> action
 var _last_size := Vector2.ZERO
+var _sb_normal: StyleBoxFlat
+var _sb_pressed: StyleBoxFlat
+
+const LOOK_SENS := 0.0035
+const SMOOTH := 14.0
 
 
 func _ready() -> void:
@@ -40,11 +50,62 @@ func _ready() -> void:
 	set_process(true)
 	set_process_input(false)
 	visible = false
+	_sb_normal = _make_sb(Color(0, 0, 0, 0.38), Color(1, 1, 1, 0.55))
+	_sb_pressed = _make_sb(Color(0.35, 0.62, 1.0, 0.50), Color(1, 1, 1, 0.95))
 
 
-func _process(_delta: float) -> void:
+func _make_sb(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(20)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	return sb
+
+
+func _context() -> String:
+	if main == null:
+		return "battle"
+	var menu = main.get("menu")
+	if menu and menu.is_open:
+		return "none"
+	if main.get("player") == null:
+		return "none"
+	if main.paused:
+		return "pause"
+	if main._end_t > main.CHOICES_AT:
+		return "result"
+	if main._end_t >= 0.0 or main.intro_t > 0.0:
+		return "none"
+	return "battle"
+
+
+func _process(delta: float) -> void:
 	if size != _last_size:
 		_last_size = size
+		queue_redraw()
+	if not active:
+		return
+	var ctx := _context()
+	if ctx != _ctx:
+		_ctx = ctx
+		_release_all()
+	visible = ctx != "none"
+	if ctx == "battle":
+		# Smooth the stick outputs toward the fingers, then feed the actions.
+		var w := 1.0 - exp(-SMOOTH * maxf(delta, 0.001))
+		for kind in ["move", "cam"]:
+			var out: Vector2 = (_stick_out[kind] as Vector2).lerp(_stick_vec[kind], w)
+			if out.length() < 0.002 and (_stick_vec[kind] as Vector2) == Vector2.ZERO:
+				out = Vector2.ZERO
+			_stick_out[kind] = out
+			_feed_stick(kind, out)
+		queue_redraw()
+	elif ctx == "pause" or ctx == "result":
 		queue_redraw()
 
 
@@ -60,9 +121,7 @@ func set_active(v: bool) -> void:
 		Controls.last_device = "touch"
 	visible = v
 	set_process_input(v)
-	if v:
-		queue_redraw()
-	else:
+	if not v:
 		_release_all()
 
 
@@ -91,12 +150,13 @@ func _sy(f: float, sr: Rect2) -> float:
 
 
 ## Everything the pad draws, in canvas coordinates, scaled to the window.
+## Battle controls sit around the HUD rather than on top of it: the move plates own
+## the left bottom corner, the battle log the right one, and the player plates the
+## top corners, so the sticks sit above those and pause goes top centre.
 func _layout() -> Dictionary:
 	var m := minf(size.x, size.y)
 	var sr := _safe_rect()
-	# Placed around the HUD rather than on top of it: the move plates own the left
-	# bottom corner, the battle log the right one, and the player plates the top
-	# corners, so the sticks sit above those and pause goes top centre.
+	var panel_s := Vector2(m * 0.37, m * 0.115)
 	return {
 		"move": {"c": Vector2(_sx(0.10, sr), _sy(0.60, sr)), "r": m * 0.125},
 		"cam": {"c": Vector2(_sx(0.89, sr), _sy(0.70, sr)), "r": m * 0.092},
@@ -111,17 +171,24 @@ func _layout() -> Dictionary:
 			"descend": {"c": Vector2(_sx(0.245, sr), _sy(0.60, sr)), "r": m * 0.042, "label": "V"},
 		},
 		"pause": {"c": Vector2(_sx(0.50, sr), _sy(0.06, sr)), "r": m * 0.042},
+		"panel": {
+			"a": {"c": Vector2(_sx(0.36, sr), _sy(0.84, sr)), "s": panel_s},
+			"b": {"c": Vector2(_sx(0.64, sr), _sy(0.84, sr)), "s": panel_s},
+		},
 	}
 
 
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
-	if not active:
+	if not active or _ctx == "none":
+		return
+	if _ctx == "pause" or _ctx == "result":
+		_panel()
 		return
 	var l := _layout()
-	_stick(l.move, _stick_vec.move, true)
-	_stick(l.cam, _stick_vec.cam, false)
+	_stick(l.move, _stick_out.move, true)
+	_stick(l.cam, _stick_out.cam, false)
 	for id in l.buttons:
 		var b: Dictionary = l.buttons[id]
 		_round_button(b.c, b.r, b.label, _touches.values().has(id) or _held.has(id))
@@ -137,6 +204,19 @@ func _draw() -> void:
 	# Labels for the sticks, small and out of the thumb's way.
 	_text("MOVE", Vector2(l.move.c.x, l.move.c.y + l.move.r * 1.16), int(l.move.r * 0.28), Color(1, 1, 1, 0.35))
 	_text("LOOK", Vector2(l.cam.c.x, l.cam.c.y + l.cam.r * 1.18), int(l.cam.r * 0.28), Color(1, 1, 1, 0.35))
+
+
+func _panel() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.22))
+	var l := _layout()
+	var labels := ["RESUME", "QUIT"] if _ctx == "pause" else ["REMATCH", "MENU"]
+	for i in 2:
+		var id := "a" if i == 0 else "b"
+		var b: Dictionary = l.panel[id]
+		_rect_button(b.c, b.s, labels[i], _touches.values().has(id))
+	var head := "PAUSED" if _ctx == "pause" else ""
+	if head != "":
+		_text(head, Vector2(size.x * 0.5, size.y * 0.30), int(minf(size.x, size.y) * 0.07), Color(1, 1, 1, 0.85))
 
 
 func _stick(circle: Dictionary, v: Vector2, move: bool) -> void:
@@ -159,6 +239,14 @@ func _round_button(c: Vector2, r: float, label: String, on: bool) -> void:
 	_text(label, c, int(r * 1.05), Color(1, 1, 1, 0.92))
 
 
+func _rect_button(c: Vector2, s: Vector2, label: String, on: bool) -> void:
+	draw_style_box(_sb_pressed if on else _sb_normal, Rect2(c - s * 0.5, s))
+	var px := int(s.y * 0.40)
+	while px > 10 and _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > s.x * 0.86:
+		px -= 2
+	_text(label, c, px, Color(1, 1, 1, 0.95))
+
+
 func _text(txt: String, center: Vector2, px: int, col: Color) -> void:
 	if px < 8:
 		return
@@ -170,7 +258,7 @@ func _text(txt: String, center: Vector2, px: int, col: Color) -> void:
 # ------------------------------------------------------------------ input
 
 func _input(event: InputEvent) -> void:
-	if not active:
+	if not active or _ctx == "none":
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -179,7 +267,7 @@ func _input(event: InputEvent) -> void:
 			_end(event.index)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		_move(event.index, event.position)
+		_move(event.index, event.position, event.relative)
 		get_viewport().set_input_as_handled()
 	elif allow_mouse and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
@@ -187,13 +275,22 @@ func _input(event: InputEvent) -> void:
 		else:
 			_end(-1)
 	elif allow_mouse and event is InputEventMouseMotion and _touches.has(-1):
-		_move(-1, event.position)
+		_move(-1, event.position, event.relative)
 
 
 func _begin(index: int, pos: Vector2) -> void:
 	if _touches.has(index):
 		return
 	var l := _layout()
+	if _ctx == "pause" or _ctx == "result":
+		for id in ["a", "b"]:
+			var b: Dictionary = l.panel[id]
+			if Rect2(b.c - b.s * 0.5, b.s).grow(14.0).has_point(pos):
+				_touches[index] = id
+				_panel_press(id)
+				queue_redraw()
+				return
+		return
 	if pos.distance_to(l.move.c) <= l.move.r * 1.25:
 		_touches[index] = "move"
 		_aim_stick("move", pos)
@@ -214,14 +311,57 @@ func _begin(index: int, pos: Vector2) -> void:
 			_touches[index] = id
 			_press(id)
 			return
+	# Anywhere else: drag to rotate the camera, like swiping in other mobile games.
+	_touches[index] = "lookdrag"
 
 
-func _move(index: int, pos: Vector2) -> void:
+func _panel_press(id: String) -> void:
+	if main == null:
+		return
+	if _ctx == "pause":
+		if id == "a":
+			main.toggle_pause()
+		else:
+			main.back_to_menu()
+	elif _ctx == "result":
+		if id == "a":
+			if main.net == null:
+				main.rematch()
+			else:
+				main._vote_rematch(main.net.me)
+		else:
+			if main.net:
+				main._to_selection(true)
+			else:
+				main.back_to_menu()
+	queue_redraw()
+
+
+func _move(index: int, pos: Vector2, rel: Vector2) -> void:
 	if not _touches.has(index):
 		return
 	var id: String = _touches[index]
 	if id == "move" or id == "cam":
 		_aim_stick(id, pos)
+	elif id == "lookdrag":
+		_look_by(rel)
+
+
+## Swipe to look: turns the battle camera with the finger, mirroring the mouse
+## handler in battle_camera.gd (including the lock-on flick between targets).
+func _look_by(rel: Vector2) -> void:
+	if main == null or main.camera == null:
+		return
+	var cam = main.camera
+	var r := rel.limit_length(90.0)
+	if cam.target and is_instance_valid(cam.target) and cam.target.locked:
+		cam._mouse_sweep += r.x
+		if absf(cam._mouse_sweep) > 140.0:
+			cam.target.switch_target(1 if cam._mouse_sweep > 0.0 else -1)
+			cam._mouse_sweep = 0.0
+	cam.yaw -= r.x * LOOK_SENS
+	cam.pitch = clampf(cam.pitch - r.y * LOOK_SENS, -1.1, 0.35)
+	cam._manual = 0.0
 
 
 func _end(index: int) -> void:
@@ -231,8 +371,7 @@ func _end(index: int) -> void:
 	_touches.erase(index)
 	if id == "move" or id == "cam":
 		_stick_vec[id] = Vector2.ZERO
-		_feed_stick(id, Vector2.ZERO)
-	elif id == "pause":
+	elif id == "a" or id == "b" or id == "pause" or id == "lookdrag":
 		pass
 	else:
 		_release(id)
@@ -251,7 +390,6 @@ func _aim_stick(kind: String, pos: Vector2) -> void:
 	else:
 		v = Vector2.ZERO
 	_stick_vec[kind] = v
-	_feed_stick(kind, v)
 	queue_redraw()
 
 
@@ -298,6 +436,7 @@ func _release_all() -> void:
 	_held.clear()
 	_touches.clear()
 	_stick_vec = {"move": Vector2.ZERO, "cam": Vector2.ZERO}
+	_stick_out = {"move": Vector2.ZERO, "cam": Vector2.ZERO}
 
 
 func _notification(what: int) -> void:
