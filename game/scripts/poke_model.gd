@@ -17,6 +17,7 @@ const REACTIONS := ["recoil", "air_recoil", "hurt", "cry", "battle_cry"]
 const SHADER := preload("res://shaders/pokemon.gdshader")
 
 static var _cache := {}
+static var _tex_cache := {}
 
 var species_id := ""
 var skel: Skeleton3D
@@ -55,13 +56,22 @@ var _res: Dictionary
 ## in memory instead of leaving the model textureless - and invisible, since
 ## the shader discards transparent texels.
 static func _tex(path: String) -> Texture2D:
+	if _tex_cache.has(path):
+		return _tex_cache[path]
 	var t: Texture2D = load(path)
-	if t != null and not t.get_image().is_empty():
-		return t
-	var img := Image.new()
-	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
-		return ImageTexture.create_from_image(img)
-	return t
+	var out: Texture2D = t
+	if OS.has_feature("mobile") and t != null:
+		# Decode to a plain RGBA8 ImageTexture: sampleable on every mobile
+		# GPU/driver, whatever the imported format was.
+		var img := t.get_image()
+		if not img.is_empty():
+			out = ImageTexture.create_from_image(img)
+	if out == null:
+		var img2 := Image.new()
+		if img2.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+			out = ImageTexture.create_from_image(img2)
+	_tex_cache[path] = out
+	return out
 
 
 func setup(species: String, shiny := false) -> void:
@@ -81,6 +91,9 @@ func setup(species: String, shiny := false) -> void:
 	mesh_instance = MeshInstance3D.new()
 	mesh_instance.mesh = _res.mesh
 	mesh_instance.skin = _res.skin
+	# Skinned vertices leave the rest-pose bounds as bones move; a generous
+	# custom AABB stops the instance from being frustum-culled on some drivers.
+	mesh_instance.custom_aabb = AABB(Vector3(-8, -8, -8), Vector3(16, 16, 16))
 	mat = _res.mat.duplicate()
 	if shiny and not ResourceLoader.exists(_res.dir + "texture_shiny.png"):
 		shiny = false

@@ -138,6 +138,7 @@ func prepare_portraits(species_list: Array) -> void:
 		m.play("battle_idle" if m.has_anim("battle_idle") else "ground_idle", 0.0)
 		var cam := Camera3D.new()
 		cam.fov = 30.0
+		cam.current = true
 		vp.add_child(cam)
 		var sun := DirectionalLight3D.new()
 		sun.rotation = Vector3(-0.7, 0.5, 0.0)

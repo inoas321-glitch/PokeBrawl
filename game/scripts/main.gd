@@ -649,6 +649,9 @@ func _physics_process(delta: float) -> void:
 		intro_t -= delta
 		if intro_t <= 0.0:
 			start_t = 0.0
+			for f in fighters:
+				f.appear = 1.0
+				f.appear_glow = 0.0
 	elif start_t >= 0.0:
 		start_t += delta
 	if _end_t >= 0.0:

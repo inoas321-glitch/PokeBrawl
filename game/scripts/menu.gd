@@ -989,6 +989,7 @@ func _setup_portrait(vp: SubViewport, sp: String, turn: float) -> Dictionary:
 	m.play("battle_idle" if m.has_anim("battle_idle") else "ground_idle", 0.0)
 	var cam := Camera3D.new()
 	cam.fov = 30.0
+	cam.current = true
 	# With physics interpolation the camera would only move on the next physics step,
 	# and the picture would be taken from inside the model.
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
