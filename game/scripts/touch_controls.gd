@@ -366,6 +366,28 @@ func _tap_action(action: String) -> void:
 	queue_redraw()
 
 
+## Tap test for the overlay buttons, callable from any input path (the pad's own
+## _input/_unhandled_input, or the HUD's). Returns true when the tap landed on a
+## button and was acted on.
+func overlay_tap(pos: Vector2) -> bool:
+	var ctx := _context()
+	if ctx == "menu":
+		if _back_hit(pos):
+			_ctx = ctx
+			_tap_action("menu_back")
+			return true
+		return false
+	if ctx == "pause" or ctx == "result":
+		var l := _layout()
+		for id in ["a", "b"]:
+			var b: Dictionary = l.panel[id]
+			if Rect2(b.c - b.s * 0.5, b.s).grow(28.0).has_point(pos):
+				_ctx = ctx
+				_panel_press(id)
+				return true
+	return false
+
+
 func _panel_press(id: String) -> void:
 	if main == null:
 		return

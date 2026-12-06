@@ -25,7 +25,9 @@ var mesh_instance: MeshInstance3D
 var anim_player: AnimationPlayer      # base layer
 var layer: AnimationPlayer             # top layer
 var extras: PokeExtras
-var mat: ShaderMaterial
+var mat: Material
+var _flash_v := 0.0
+var _tint_v := Vector3.ZERO
 
 var anim := ""
 var speed := 1.0:
@@ -94,10 +96,23 @@ func setup(species: String, shiny := false) -> void:
 	# Skinned vertices leave the rest-pose bounds as bones move; a generous
 	# custom AABB stops the instance from being frustum-culled on some drivers.
 	mesh_instance.custom_aabb = AABB(Vector3(-8, -8, -8), Vector3(16, 16, 16))
-	mat = _res.mat.duplicate()
 	if shiny and not ResourceLoader.exists(_res.dir + "texture_shiny.png"):
 		shiny = false
-	mat.set_shader_parameter("tex", _tex(_res.dir + ("texture_shiny.png" if shiny else "texture.png")))
+	if OS.has_feature("mobile"):
+		# Built-in material on phones: the custom shader's skinning path is the
+		# fragile part on mobile drivers (models missing while the rest of the
+		# scene renders). Built-in skinning is the well-trodden path.
+		var sm := StandardMaterial3D.new()
+		sm.albedo_texture = _tex(_res.dir + ("texture_shiny.png" if shiny else "texture.png"))
+		sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		sm.alpha_scissor_threshold = 0.5
+		sm.roughness = 0.95
+		sm.metallic_specular = 0.2
+		mat = sm
+	else:
+		mat = _res.mat.duplicate()
+		(mat as ShaderMaterial).set_shader_parameter("tex", _tex(_res.dir + ("texture_shiny.png" if shiny else "texture.png")))
 	mesh_instance.material_override = mat
 	skel.add_child(mesh_instance)
 	mesh_instance.skeleton = NodePath("..")
@@ -382,7 +397,25 @@ func finished() -> bool:
 
 
 func set_param(anim_name: String, value) -> void:
-	mat.set_shader_parameter(anim_name, value)
+	if mat is ShaderMaterial:
+		(mat as ShaderMaterial).set_shader_parameter(anim_name, value)
+		return
+	var sm := mat as StandardMaterial3D
+	if sm == null:
+		return
+	if anim_name == "flash":
+		_flash_v = float(value)
+	elif anim_name == "tint":
+		_tint_v = value if value is Vector3 else Vector3.ZERO
+	else:
+		return
+	var e: Color = Color(1, 1, 1) * _flash_v * 0.8 + Color(_tint_v.x, _tint_v.y, _tint_v.z)
+	if e.r + e.g + e.b > 0.001:
+		sm.emission_enabled = true
+		sm.emission = e
+		sm.emission_energy_multiplier = 1.0
+	else:
+		sm.emission_enabled = false
 
 
 func bone_world(anim_name: String) -> Vector3:

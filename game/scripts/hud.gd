@@ -66,6 +66,9 @@ func _ready() -> void:
 
 ## Pause is handled by the UI, which stays alive while the game is paused.
 func _unhandled_input(ev: InputEvent) -> void:
+	if main.touch and ev is InputEventScreenTouch and ev.pressed and main.touch.overlay_tap(ev.position):
+		get_viewport().set_input_as_handled()
+		return
 	if main.menu.is_open:
 		return
 	if main.paused and ev.is_action_pressed("menu_back"):
