@@ -44,9 +44,9 @@ textures/vram_compression/import_etc2_astc=true
 ; 3D render scale, 2x MSAA instead of 4x and a smaller shadow atlas. The UI
 ; canvas is not scaled, so text and HUD stay sharp.
 renderer/rendering_method.mobile="forward_plus"
-scaling_3d/scale.mobile=0.75
+scaling_3d/scale.mobile=0.6
 anti_aliasing/quality/msaa_3d.mobile=0
-lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/size.mobile=1024
 
 [internationalization]
 

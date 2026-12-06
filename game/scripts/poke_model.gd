@@ -49,6 +49,21 @@ var extra_scale: Dictionary:
 var _res: Dictionary
 
 
+## Loads a model texture, with a raw-PNG fallback. On some mobile drivers a
+## compressed texture can come back empty (its format is not sampled there);
+## the uncompressed PNG shipped alongside (export include_filter) then decodes
+## in memory instead of leaving the model textureless - and invisible, since
+## the shader discards transparent texels.
+static func _tex(path: String) -> Texture2D:
+	var t: Texture2D = load(path)
+	if t != null and not t.get_image().is_empty():
+		return t
+	var img := Image.new()
+	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+		return ImageTexture.create_from_image(img)
+	return t
+
+
 func setup(species: String, shiny := false) -> void:
 	species_id = species
 	_res = _load(species)
@@ -69,7 +84,7 @@ func setup(species: String, shiny := false) -> void:
 	mat = _res.mat.duplicate()
 	if shiny and not ResourceLoader.exists(_res.dir + "texture_shiny.png"):
 		shiny = false
-	mat.set_shader_parameter("tex", load(_res.dir + ("texture_shiny.png" if shiny else "texture.png")))
+	mat.set_shader_parameter("tex", _tex(_res.dir + ("texture_shiny.png" if shiny else "texture.png")))
 	mesh_instance.material_override = mat
 	skel.add_child(mesh_instance)
 	mesh_instance.skeleton = NodePath("..")
@@ -282,10 +297,10 @@ static func _load(species: String) -> Dictionary:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
 	if ResourceLoader.exists(dir + "texture_emissive.png"):
-		m.set_shader_parameter("emis", load(dir + "texture_emissive.png"))
+		m.set_shader_parameter("emis", _tex(dir + "texture_emissive.png"))
 		m.set_shader_parameter("has_emis", true)
 	if ResourceLoader.exists(dir + "texture_flame.png"):
-		m.set_shader_parameter("flame_tex", load(dir + "texture_flame.png"))
+		m.set_shader_parameter("flame_tex", _tex(dir + "texture_flame.png"))
 		m.set_shader_parameter("has_flame", true)
 	var res := {"dir": dir, "bones": bones, "mesh": mesh, "skin": skin, "library": lib,
 		"blink": blink, "fps": fps, "mat": m, "anims": data.anims.keys(), "layer_library": layer_lib}

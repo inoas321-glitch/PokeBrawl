@@ -291,6 +291,25 @@ func _input(event: InputEvent) -> void:
 		_move(-1, event.position, event.relative)
 
 
+## Fallback for the overlay buttons, through the unhandled-input path as well:
+## if _input is ever skipped for this node, the same taps still land here. A tap
+## _input already handled never reaches this far, so nothing fires twice.
+func _unhandled_input(event: InputEvent) -> void:
+	if not active or _ctx == "battle" or _ctx == "none":
+		return
+	if _ctx == "menu":
+		if event is InputEventScreenTouch and event.pressed and _back_hit(event.position):
+			_tap_action("menu_back")
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenTouch and event.pressed:
+		_begin(event.index, event.position)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		_move(event.index, event.position, event.relative)
+		get_viewport().set_input_as_handled()
+
+
 func _begin(index: int, pos: Vector2) -> void:
 	if _touches.has(index):
 		return
@@ -298,7 +317,7 @@ func _begin(index: int, pos: Vector2) -> void:
 	if _ctx == "pause" or _ctx == "result":
 		for id in ["a", "b"]:
 			var b: Dictionary = l.panel[id]
-			if Rect2(b.c - b.s * 0.5, b.s).grow(14.0).has_point(pos):
+			if Rect2(b.c - b.s * 0.5, b.s).grow(28.0).has_point(pos):
 				_touches[index] = id
 				_panel_press(id)
 				queue_redraw()
@@ -330,7 +349,7 @@ func _begin(index: int, pos: Vector2) -> void:
 
 func _back_hit(pos: Vector2) -> bool:
 	var b: Dictionary = _layout().back
-	return Rect2(b.c - b.s * 0.5, b.s).grow(10.0).has_point(pos)
+	return Rect2(b.c - b.s * 0.5, b.s).grow(24.0).has_point(pos)
 
 
 ## A synthetic press+release of a menu action, so event-driven handlers (the

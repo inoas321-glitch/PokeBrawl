@@ -131,7 +131,7 @@ func _preset(key: String) -> Dictionary:
 func _create_emitter(key: String) -> GPUParticles3D:
 	var p: Dictionary = _preset(key)
 	var e := GPUParticles3D.new()
-	e.amount = int(p.n * (0.65 if OS.has_feature("mobile") else 1.0))
+	e.amount = int(p.n * (0.45 if OS.has_feature("mobile") else 1.0))
 	e.lifetime = p.lifetime
 	e.one_shot = true
 	e.explosiveness = 0.95

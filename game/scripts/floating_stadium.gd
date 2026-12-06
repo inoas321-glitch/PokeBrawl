@@ -99,10 +99,13 @@ func _tune_environment() -> void:
 	night_sky.set_shader_parameter("mid", Color(0.012, 0.05, 0.068))
 	night_sky.set_shader_parameter("low", Color(0.03, 0.075, 0.09))
 	night_sky.set_shader_parameter("horizon", Color(0.05, 0.1, 0.12))
-	night_env.ssr_enabled = true
-	night_env.ssr_max_steps = 48
-	night_env.volumetric_fog_albedo = Color(0.55, 0.7, 0.75)
-	night_env.volumetric_fog_density = 0.004
+	if not OS.has_feature("mobile"):
+		# SSR and volumetric fog are among the priciest effects in Forward+;
+		# phones skip both (the night look stays, the pit just loses reflections).
+		night_env.ssr_enabled = true
+		night_env.ssr_max_steps = 48
+		night_env.volumetric_fog_albedo = Color(0.55, 0.7, 0.75)
+		night_env.volumetric_fog_density = 0.004
 
 
 # ---------------------------------------------------------------- crowd hooks

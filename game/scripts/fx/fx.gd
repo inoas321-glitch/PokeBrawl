@@ -19,8 +19,8 @@ const MAX_EMITTERS := 120
 ## Budget of live particles (each one evaluates its Molang in GDScript: about 25 µs).
 ## Past the cap, new effects spawn with fewer particles. Low-priority ones ("low") give
 ## way before the player's.
-static var BUDGET: int = 170 if OS.has_feature("mobile") else 320
-static var BUDGET_LOW: int = 85 if OS.has_feature("mobile") else 160
+static var BUDGET: int = 90 if OS.has_feature("mobile") else 320
+static var BUDGET_LOW: int = 45 if OS.has_feature("mobile") else 160
 
 static var _defs := {}
 static var _sequences := {}
